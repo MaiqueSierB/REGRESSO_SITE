@@ -81,3 +81,21 @@ export async function completar(tipo, itens, limiteMs = 4_000) {
     };
     await Promise.race([Promise.all([1, 2, 3, 4].map(trabalhador)), new Promise(r => setTimeout(r, limiteMs))]);
 }
+
+// Nota atual no TMDB (só vale com 20+ votos, igual ao fantasy). Cache de 30 min; o que não vier a tempo conta 0 por enquanto.
+const notas = new Map();
+export async function notasTmdb(ids, limiteMs = 4_000) {
+    const faltando = [...new Set(ids)].filter(id => !(notas.get(id) && Date.now() - notas.get(id).em < 30 * 60_000));
+    const buscar = async id => {
+        try {
+            const r = await json(`https://api.themoviedb.org/3/movie/${id}?api_key=${config.tmdbKey}`);
+            notas.set(id, { nota: r && r.vote_count >= 20 ? r.vote_average : 0, em: Date.now() });
+        } catch { /* tenta de novo na próxima visita */ }
+    };
+    if (config.tmdbKey && faltando.length) {
+        const fila = [...faltando];
+        const trabalhador = async () => { for (let id = fila.shift(); id; id = fila.shift()) await buscar(id); };
+        await Promise.race([Promise.all([1, 2, 3, 4].map(trabalhador)), new Promise(r => setTimeout(r, limiteMs))]);
+    }
+    return new Map(ids.map(id => [id, notas.get(id)?.nota ?? 0]));
+}

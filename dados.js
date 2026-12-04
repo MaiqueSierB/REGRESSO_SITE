@@ -203,3 +203,31 @@ export function gym(inicio) {
     if (!ciclos.some(c => c.inicio === ciclo.inicio)) ciclos.unshift(ciclo);
     return { ciclo, ranking, mural, ciclos, treinos: ranking.reduce((s, r) => s + r.pontos, 0) };
 }
+
+// ---------- Fantasy de estreias (tabelas do RMDB) ----------
+function temporadaFantasy(offset = 0) {
+    const [a, m] = hojeBR().split('-').map(Number);
+    const d = new Date(Date.UTC(a, m - 1 + offset, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+export function fantasy() {
+    const aberta = temporadaFantasy(1), emJogo = temporadaFantasy(0);
+    const lista = t => todos('rmdb', 'SELECT tmdb_id, titulo, estreia FROM fantasy_pool WHERE temporada = ? ORDER BY estreia, titulo', t);
+    const times = t => {
+        const porPessoa = new Map();
+        for (const r of todos('rmdb', `SELECT p.discord_id, p.tmdb_id, p.capitao, f.titulo FROM fantasy_picks p
+            JOIN fantasy_pool f ON f.temporada = p.temporada AND f.tmdb_id = p.tmdb_id WHERE p.temporada = ? ORDER BY p.capitao DESC, f.titulo`, t)) {
+            porPessoa.set(r.discord_id, [...(porPessoa.get(r.discord_id) ?? []), r]);
+        }
+        return [...porPessoa].map(([id, filmes]) => ({ id, nome: nomeDe(id), filmes }));
+    };
+    const final = t => { const r = um('rmdb', 'SELECT resultado FROM fantasy_final WHERE temporada = ?', t); return r ? JSON.parse(r.resultado) : null; };
+    const campeoes = todos('rmdb', 'SELECT temporada, resultado FROM fantasy_final ORDER BY temporada DESC LIMIT 24')
+        .map(r => ({ temporada: r.temporada, tabela: JSON.parse(r.resultado).map(x => ({ ...x, nome: nomeDe(x.id) })) }))
+        .filter(r => r.tabela.length);
+    return {
+        aberta: { t: aberta, lista: lista(aberta), escalaram: times(aberta).length },
+        emJogo: { t: emJogo, times: times(emJogo), final: final(emJogo) },
+        campeoes
+    };
+}

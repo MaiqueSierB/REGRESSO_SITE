@@ -73,7 +73,7 @@ footer{max-width:1120px;margin:0 auto;padding:24px 20px 40px;color:var(--fraco);
 @media(max-width:640px){.detalhe{grid-template-columns:1fr}.detalhe .capa{max-width:220px}.hero{padding:30px 20px}.grade{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px}}
 `;
 
-const NAV = [['/', 'Início'], ['/filmes', 'Filmes'], ['/jogos', 'Jogos'], ['/galera', 'Galera'], ['/bolao', 'Bolão'], ['/gym', '🔒 Gym Rats'], ['/torcidas', 'Torcidas']];
+const NAV = [['/', 'Início'], ['/filmes', 'Filmes'], ['/jogos', 'Jogos'], ['/galera', 'Galera'], ['/bolao', 'Bolão'], ['/fantasy', 'Fantasy'], ['/gym', '🔒 Gym Rats'], ['/torcidas', 'Torcidas']];
 
 export function layout(titulo, atual, corpo, { fundo } = {}) {
     return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -251,4 +251,39 @@ ${semSenha ? '<p class="vazio">A senha do Gym Rats ainda não foi configurada.</
 <input type="password" name="senha" placeholder="Senha do grupo" autocomplete="current-password" required autofocus>
 <button>Entrar</button></form>${erro ? `<p style="color:var(--vermelho);margin-top:6px">${esc(erro)}</p>` : ''}`}</div>`;
     return layout('Gym Rats', '/gym', corpo);
+}
+
+const MESES_F = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const nomeTemp = t => `${MESES_F[Number(t.slice(5, 7)) - 1]}/${t.slice(0, 4)}`;
+const pts = v => (Math.round(v * 10) / 10).toFixed(1);
+export function paginaFantasy(f, capaDe, notas) {
+    const medalha = i => (i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1);
+    // Ranking do mês em jogo: resultado final, se já apurado; senão parcial com a nota de hoje
+    const ranking = f.emJogo.final
+        ? f.emJogo.final.map(r => ({ id: r.id, pts: r.pts }))
+        : f.emJogo.times.map(t => ({ id: t.id, pts: t.filmes.reduce((s, x) => s + (notas.get(x.tmdb_id) ?? 0) * (x.capitao ? 2 : 1), 0) }))
+            .sort((a, b) => b.pts - a.pts);
+    const timeDe = id => f.emJogo.times.find(t => t.id === id);
+    const abertaTxt = f.aberta.lista.length
+        ? `<div class="card"><h2 style="margin-top:0">Escalações abertas — ${esc(nomeTemp(f.aberta.t))}</h2>
+<p class="sub">Até o fim do mês. ${f.aberta.escalaram ? `${f.aberta.escalaram} ${f.aberta.escalaram > 1 ? 'pessoas já escalaram' : 'pessoa já escalou'} (os times aparecem aqui quando fechar).` : 'Ninguém escalou ainda.'}</p>
+<div class="mural" style="margin-top:12px">${f.aberta.lista.map((x, i) => { const c = capaDe(x.tmdb_id); return `<figure>${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : ''}
+<figcaption><b>${i + 1}. ${esc(x.titulo)}</b><span class="sub">estreia ${x.estreia ? dm(x.estreia) : '?'}</span></figcaption></figure>`; }).join('')}</div>
+<p class="sub" style="margin-top:10px">Escale com <b>!escalar &lt;nº&gt;</b> e <b>!capitao &lt;nº&gt;</b> no Zap, ou <b>/fantasy escolher</b> no Discord.</p></div>`
+        : `<div class="card"><p class="vazio">A lista de estreias de ${esc(nomeTemp(f.aberta.t))} sai no dia 20.</p></div>`;
+    const emJogoTxt = ranking.length
+        ? `<div class="card"><h2 style="margin-top:0">${esc(nomeTemp(f.emJogo.t))} — ${f.emJogo.final ? 'resultado final' : 'parcial'}</h2>
+${f.emJogo.final ? '' : '<p class="sub">Vale a nota de hoje no TMDB (filme com menos de 20 votos ainda conta 0). O resultado sai no dia 15 do mês seguinte.</p>'}
+<table><tr><th>#</th><th>Quem</th><th>Time</th><th class="n">Pontos</th></tr>
+${ranking.map((r, i) => { const t = timeDe(r.id); return `<tr><td>${medalha(i)}</td><td><span class="pessoa">${avatar({ id: r.id, nome: t?.nome ?? '?' }, 28)}${esc(t?.nome ?? 'Alguém')}</span></td>
+<td class="sub">${t ? t.filmes.map(x => `${x.capitao ? '⭐ ' : ''}${esc(x.titulo)}${f.emJogo.final ? '' : ` (${pts(notas.get(x.tmdb_id) ?? 0)})`}`).join(' · ') : ''}</td><td class="n"><b>${pts(r.pts)}</b></td></tr>`; }).join('')}</table></div>`
+        : `<div class="card"><p class="vazio">Ninguém escalou time pra ${esc(nomeTemp(f.emJogo.t))}.</p></div>`;
+    const campeoesTxt = f.campeoes.length
+        ? `<h2>Campeões</h2><div class="card"><table><tr><th>Mês</th><th>Campeão</th><th class="n">Pontos</th><th>Pódio</th></tr>
+${f.campeoes.map(c => `<tr><td>${esc(nomeTemp(c.temporada))}</td><td><b>${esc(c.tabela[0].nome)}</b></td><td class="n">${pts(c.tabela[0].pts)}</td>
+<td class="sub">${c.tabela.slice(1, 3).map((x, i) => `${['🥈', '🥉'][i]} ${esc(x.nome)}`).join(' · ')}</td></tr>`).join('')}</table></div>`
+        : '';
+    const corpo = `<section class="hero"><h1>Fantasy de estreias</h1><p>No dia 20 sai a lista das estreias do mês seguinte. Cada um escala até 5 filmes (o capitão vale 2x) até o fim do mês; os pontos são a nota de cada filme no TMDB, e o resultado sai no dia 15.</p></section>
+${abertaTxt}<h2>Em jogo</h2>${emJogoTxt}${campeoesTxt}`;
+    return layout('Fantasy', '/fantasy', corpo);
 }

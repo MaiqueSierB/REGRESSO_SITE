@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import config from './config.js';
 import * as d from './dados.js';
-import { completar } from './capas.js';
+import { completar, infoDe, notasTmdb } from './capas.js';
 import * as p from './paginas.js';
 
 const POR_PAGINA = 60;
@@ -76,6 +76,12 @@ async function rota(url) {
     }
     if (a === 'bolao' && !b) return p.paginaBolao(d.temporadaAtual(), d.rankingBolao(), d.jogosBolao(), d.tabela());
     if (a === 'torcidas' && !b) return p.paginaTorcidas(d.torcidas());
+    if (a === 'fantasy' && !b) {
+        const f = d.fantasy();
+        await completar('filme', f.aberta.lista.map(x => ({ id: x.tmdb_id, title: x.titulo })));
+        const notas = f.emJogo.final ? new Map() : await notasTmdb(f.emJogo.times.flatMap(t => t.filmes.map(x => x.tmdb_id)));
+        return p.paginaFantasy(f, id => infoDe('filme', id)?.capa ?? null, notas);
+    }
     if (a === 'gym' && !b) {
         const ciclo = /^\d{4}-\d{2}-\d{2}$/.test(q.get('ciclo') ?? '') ? q.get('ciclo') : undefined;
         return p.paginaGym(d.gym(ciclo));
