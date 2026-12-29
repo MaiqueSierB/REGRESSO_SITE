@@ -24,10 +24,19 @@ function logadoGym(req) {
     const c = (req.headers.cookie ?? '').split(';').map(x => x.trim()).find(x => x.startsWith('gym='));
     return Boolean(c) && iguais(c.slice(4), assinatura());
 }
-// Limite de tentativas: 8 a cada 15 min por IP
+// Limite de tentativas: 8 a cada 15 min por IP, e 60 no total. O IP vem de um cabeçalho que dá para
+// falsificar, então só o limite por IP não segura quem fica chutando a senha.
 const tentativas = new Map();
+const MAX_GERAL = 60;
 function bloqueado(ip) {
     const agora = Date.now();
+    let geral = 0;
+    for (const [k, lista] of tentativas) {
+        const vivas = lista.filter(x => agora - x < 15 * 60_000);
+        if (vivas.length) tentativas.set(k, vivas); else tentativas.delete(k);
+        geral += vivas.length;
+    }
+    if (geral >= MAX_GERAL) return true;
     const t = (tentativas.get(ip) ?? []).filter(x => agora - x < 15 * 60_000);
     tentativas.set(ip, t);
     return t.length >= 8;
@@ -95,7 +104,13 @@ function enviarHtml(res, status, html, privado = false) {
 }
 
 http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://x');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    // Endereço inválido (ex.: "//") não pode derrubar o servidor
+    let url;
+    try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     try {
         if (url.pathname === '/health') {
             res.writeHead(200, { 'Content-Type': 'application/json' });
